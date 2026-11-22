@@ -68,12 +68,52 @@ python manage.py seed_fixtures --reset     # replace all leads with fresh sample
 python -m pytest                           # tests
 ```
 
-## Prod
+## Production
 
-Copy `docker/prod/.env.example` to `docker/prod/.env` and fill it in, then:
+The prod stack (`docker/prod/`) runs a slim image with no dev dependencies: uvicorn (4 workers) on http://localhost:8020, a Celery `worker` and `beat`, and a one-shot `migrate` service that must succeed before the others start. Static files are collected at build time and served by WhiteNoise.
+
+Unlike dev, it brings **no Postgres or Redis of its own**. It joins the external Docker network `dev_db_network` and expects a Postgres container named `postgres_db` and a Redis container named `redis` on it.
+
+### First deploy
+
+1. **Shared services:** make sure `postgres_db` and `redis` are running on `dev_db_network` (`docker network create dev_db_network` if the network doesn't exist yet).
+2. **Role and database:** `create_database` is dev only, so create them once as a Postgres superuser:
+   ```bash
+   docker exec -it postgres_db psql -U postgres \
+     -c "CREATE ROLE leadflow LOGIN PASSWORD '<strong password>'" \
+     -c "CREATE DATABASE leadflow_prod OWNER leadflow"
+   ```
+3. **Settings:**
+   ```bash
+   cp docker/prod/.env.example docker/prod/.env
+   ```
+   Fill in `DJANGO_SECRET_KEY` (a fresh one, not the dev key) and the password in `DATABASE_URL`. Set `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` to the real API host and frontend origin. Redis uses index 3.
+4. **Migration files:** `**/migrations/` is gitignored and the prod image only copies what is on disk, so generate them first. Starting the dev stack once does this (its `start.sh` runs `makemigrations`), or run `docker exec leadflow_dev_web python manage.py makemigrations`. Without them `migrate` succeeds but creates no app tables.
+5. **Start:**
+   ```bash
+   docker compose -f docker/prod/docker-compose.yml up -d --build
+   docker compose -f docker/prod/docker-compose.yml ps   # web should become "healthy"
+   ```
+6. **First user:** there is no sample data (`seed_fixtures` refuses when `DJANGO_DEBUG=0`). Register through the frontend, or create an admin:
+   ```bash
+   docker exec -it leadflow_prod_web python manage.py createsuperuser
+   ```
+
+### HTTPS
+
+With `DJANGO_DEBUG=0` the session and CSRF cookies are `Secure`, so outside `localhost` the API must be reached over HTTPS. Put a TLS-terminating reverse proxy (Nginx, Caddy, Traefik) in front of port 8020; uvicorn already trusts its `X-Forwarded-*` headers. The frontend and API should share a registrable domain (e.g. `app.example.com` and `api.example.com`) so the default `SameSite=Lax` cookie is sent.
+
+### Updating, logs and stopping
+
 ```bash
-docker compose -f docker/prod/docker-compose.yml up -d --build   # http://localhost:8020
-docker compose -f docker/prod/docker-compose.yml down
+git pull
+docker exec leadflow_dev_web python manage.py makemigrations   # if models changed
+docker compose -f docker/prod/docker-compose.yml up -d --build  # rebuild; migrate runs again first
+
+docker compose -f docker/prod/docker-compose.yml logs -f web worker beat
+docker compose -f docker/prod/docker-compose.yml down           # stop; data lives in postgres_db
 ```
+
+After editing `docker/prod/.env`, run the same `up -d` again; compose recreates the affected containers. `web` reports its health at `/api/health/`, which checks both Postgres and Redis.
 
 See `CLAUDE.md` for conventions and the env and migration workflow.
