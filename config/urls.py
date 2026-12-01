@@ -1,5 +1,4 @@
 from django.contrib import admin
-from django.core.cache import cache
 from django.db import connection
 from django.http import JsonResponse
 from django.urls import include, path
@@ -11,10 +10,9 @@ from drf_spectacular.views import (
 
 
 def health(request):
-    "Liveness for the prod healthcheck: database and Redis must both answer."
+    "Liveness for the prod healthcheck: the database must answer."
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
-    cache.set("health", "ok", 5)
     return JsonResponse({"status": "ok"})
 
 

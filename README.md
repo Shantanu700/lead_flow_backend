@@ -1,6 +1,6 @@
 # LeadFlow backend
 
-Django REST API for the LeadFlow CRM (Python 3.14, uv, Celery).
+Django REST API for the LeadFlow CRM (Python 3.14, uv).
 
 **Frontend repository:** [lead_flow_frontend](https://github.com/Shantanu700/lead_flow_frontend) (Next.js). The app needs both; the steps below run them together.
 
@@ -9,7 +9,7 @@ Django REST API for the LeadFlow CRM (Python 3.14, uv, Celery).
 ### Prerequisites
 
 - [Git](https://git-scm.com)
-- [Docker](https://docs.docker.com/get-docker/) with Docker Compose (runs the backend, Postgres and Redis)
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose (runs the backend and Postgres)
 - [Bun](https://bun.sh) (the frontend's package manager)
 - [mkcert](https://github.com/FiloSottile/mkcert) (local HTTPS certificates that browsers trust)
 
@@ -70,11 +70,11 @@ python -m pytest                           # tests
 
 ## Hosted: Render + Supabase
 
-`render.yaml` is a Render Blueprint: a free web service built from `docker/prod/Dockerfile`, plus a free Key Value (Redis) instance, both in Singapore. Postgres is the `leadflow` database on Supabase.
+`render.yaml` is a Render Blueprint: a free web service in Singapore, built from `docker/prod/Dockerfile`. Postgres is the `leadflow` database on Supabase.
 
 1. In Render: **New > Blueprint**, pick this repo. When asked, fill in:
    - `DATABASE_URL`: the Supabase **session pooler** URI with the database set to `leadflow` and `?sslmode=require`. Render can't reach Supabase's direct (IPv6-only) host.
-   - `CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS`: the frontend Worker's origin, e.g. `https://leadflow.<subdomain>.workers.dev`.
+   - `CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS`: the frontend Worker's origin, e.g. `https://leadflow.playernotk.me` (comma-separate several, no trailing slash).
 2. Each start runs `docker/prod/render-start.sh`: `makemigrations`, `migrate`, then uvicorn. Render's own `*.onrender.com` host is added to `ALLOWED_HOSTS` automatically.
 3. The frontend Worker proxies `/api/` and `/core/` to this service, so the browser sees one site and the `SameSite=Lax` session cookie works without a custom domain.
 
@@ -82,13 +82,13 @@ The free instance sleeps after 15 minutes idle; the first request after that tak
 
 ## Production
 
-The prod stack (`docker/prod/`) runs a slim image with no dev dependencies: uvicorn (4 workers) on http://localhost:8020, a Celery `worker` and `beat`, and a one-shot `migrate` service that must succeed before the others start. Static files are collected at build time and served by WhiteNoise.
+The prod stack (`docker/prod/`) runs a slim image with no dev dependencies: uvicorn (4 workers) on http://localhost:8020, and a one-shot `migrate` service that must succeed before it starts. Static files are collected at build time and served by WhiteNoise.
 
-Unlike dev, it brings **no Postgres or Redis of its own**. It joins the external Docker network `dev_db_network` and expects a Postgres container named `postgres_db` and a Redis container named `redis` on it.
+Unlike dev, it brings **no Postgres of its own**. It joins the external Docker network `dev_db_network` and expects a Postgres container named `postgres_db` on it.
 
 ### First deploy
 
-1. **Shared services:** make sure `postgres_db` and `redis` are running on `dev_db_network` (`docker network create dev_db_network` if the network doesn't exist yet).
+1. **Shared services:** make sure `postgres_db` is running on `dev_db_network` (`docker network create dev_db_network` if the network doesn't exist yet).
 2. **Role and database:** `create_database` is dev only, so create them once as a Postgres superuser:
    ```bash
    docker exec -it postgres_db psql -U postgres \
@@ -99,7 +99,7 @@ Unlike dev, it brings **no Postgres or Redis of its own**. It joins the external
    ```bash
    cp docker/prod/.env.example docker/prod/.env
    ```
-   Fill in `DJANGO_SECRET_KEY` (a fresh one, not the dev key) and the password in `DATABASE_URL`. Set `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` to the real API host and frontend origin. Redis uses index 3.
+   Fill in `DJANGO_SECRET_KEY` (a fresh one, not the dev key) and the password in `DATABASE_URL`. Set `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` to the real API host and frontend origin.
 4. **Migration files:** `**/migrations/` is gitignored and the prod image only copies what is on disk, so generate them first. Starting the dev stack once does this (its `start.sh` runs `makemigrations`), or run `docker exec leadflow_dev_web python manage.py makemigrations`. Without them `migrate` succeeds but creates no app tables.
 5. **Start:**
    ```bash
@@ -122,10 +122,10 @@ git pull
 docker exec leadflow_dev_web python manage.py makemigrations   # if models changed
 docker compose -f docker/prod/docker-compose.yml up -d --build  # rebuild; migrate runs again first
 
-docker compose -f docker/prod/docker-compose.yml logs -f web worker beat
+docker compose -f docker/prod/docker-compose.yml logs -f web
 docker compose -f docker/prod/docker-compose.yml down           # stop; data lives in postgres_db
 ```
 
-After editing `docker/prod/.env`, run the same `up -d` again; compose recreates the affected containers. `web` reports its health at `/api/health/`, which checks both Postgres and Redis.
+After editing `docker/prod/.env`, run the same `up -d` again; compose recreates the affected containers. `web` reports its health at `/api/health/`, which checks Postgres.
 
 See `CLAUDE.md` for conventions and the env and migration workflow.

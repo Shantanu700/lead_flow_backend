@@ -109,28 +109,6 @@ DATABASES = {
 }
 
 
-# Redis: Celery broker/results and the Django cache
-
-REDIS_URL = os.environ["REDIS_URL"]
-
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": REDIS_URL,
-    }
-}
-
-CELERY_BROKER_URL = REDIS_URL
-CELERY_RESULT_BACKEND = REDIS_URL
-CELERY_TASK_SERIALIZER = "json"
-CELERY_WORKER_PREFETCH_MULTIPLIER = 1
-CELERY_TASK_ACKS_LATE = True
-CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 60 * 60 * 24}
-# Keep beat's state file out of the bind-mounted repo.
-CELERY_BEAT_SCHEDULE_FILENAME = "/tmp/celerybeat-schedule"
-CELERY_BEAT_SCHEDULE = {}
-
-
 # Auth
 
 AUTH_USER_MODEL = "core.User"
