@@ -9,8 +9,8 @@ Django + DRF API for **LeadFlow**, a single-screen CRM. The frontend (Next.js) l
 ## Running
 
 Python 3.14 with uv. Everything runs in Docker.
-- **Dev** brings its own services in `docker/dev/docker-compose.yml`: Postgres 17 (`postgres:5432`, host port 5433, `pgdata` volume) and Redis 8 (`redis:6379`, index 0). The app's role and database are `leadflow` / `leadflow_dev`. Redis is both the Celery broker and the Django cache.
-- **Prod** still uses the shared Postgres and Redis on `dev_db_network` (`postgres_db`, `redis`; database `leadflow_prod`, Redis index 3), from `~/3.0/dev/postgres.yml` and `redis.yml`.
+- **Dev** brings its own services in `docker/dev/docker-compose.yml`: Postgres 17 (`postgres:5432`, host port 5433, `pgdata` volume). The app's role and database are `leadflow` / `leadflow_dev`. There is no Redis or Celery; Django uses its default in-memory cache.
+- **Prod** still uses the shared Postgres on `dev_db_network` (`postgres_db`, database `leadflow_prod`), from `~/3.0/dev/postgres.yml`.
 
 - Dev up: `docker compose -f docker/dev/docker-compose.yml up -d --build`
   - Only `DJANGO_SECRET_KEY` must be filled in after `cp .env.example .env`.
@@ -19,7 +19,6 @@ Python 3.14 with uv. Everything runs in Docker.
   - Plain HTTP still works: `python manage.py runserver 0.0.0.0:8000` serves `http://localhost:8010`.
   - `django-sslserver-v2` is a dev dependency. `sslserver` is added to `INSTALLED_APPS` only when `DJANGO_DEBUG=1`, so the prod image doesn't include it.
   - `certs/` holds an mkcert certificate for `localhost`, `127.0.0.1` and `::1`. It's gitignored and dockerignored; regenerate it with `mkcert -cert-file certs/localhost.pem -key-file certs/localhost-key.pem localhost 127.0.0.1 ::1`. Browsers trust it once `mkcert -install` has been run on the machine.
-  - `worker` and `beat` run Celery under `watchfiles`.
 - Prod up: `docker compose -f docker/prod/docker-compose.yml up -d --build`
   - A one-shot `migrate` service runs first, then uvicorn serves on `localhost:8020`.
   - `web` has a healthcheck on `/api/health/`.
@@ -29,12 +28,12 @@ Python 3.14 with uv. Everything runs in Docker.
 ## Environment
 
 - **Dev:** settings come from `backend/.env`, which `config/settings.py` reads itself with `load_dotenv(override=True)`. Compose does not inject them.
-  - Saving `.env` makes runserver reload (`modules/core/apps.py` watches it), and `watchfiles` restarts Celery.
+  - Saving `.env` makes runserver reload (`modules/core/apps.py` watches it).
   - You never need to restart the container for an env change.
 - **Prod:** settings come from `docker/prod/.env` through compose `env_file`. After editing it, run the prod `up -d` again.
 - Both real `.env` files are gitignored, and `**/.env` is dockerignored. Only the `.env.example` templates are committed.
 - `create_database` (`modules/core/management/commands/`, dev only) logs in with `DATABASE_ADMIN_URL` (the compose Postgres superuser) and creates the `DATABASE_URL` role, with CREATEDB so pytest can make its test database, and the database, when missing.
-- `DJANGO_SECRET_KEY`, `DATABASE_URL` and `REDIS_URL` are required, so settings fail at import without them.
+- `DJANGO_SECRET_KEY` and `DATABASE_URL` are required, so settings fail at import without them.
 
 ## Migrations
 

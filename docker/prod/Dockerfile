@@ -18,10 +18,9 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY . .
 
-# collectstatic needs importable settings but no live DB/Redis or real secret.
+# collectstatic needs importable settings but no live database or real secret.
 RUN DJANGO_SECRET_KEY=build DJANGO_DEBUG=0 \
     DATABASE_URL=postgres://build:build@localhost:5432/build \
-    REDIS_URL=redis://localhost:6379/0 \
     python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 10001 leadflow && chown -R leadflow:leadflow /app
