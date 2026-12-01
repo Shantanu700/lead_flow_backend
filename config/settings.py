@@ -8,7 +8,7 @@ environment from docker/prod/.env.
 
 import os
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlparse
 
 from dotenv import load_dotenv
 
@@ -25,6 +25,9 @@ def env_list(name: str, default: str = "") -> list[str]:
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Render sets this to the service's own *.onrender.com host.
+if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
 
 
 # Application definition
@@ -100,6 +103,8 @@ DATABASES = {
         "HOST": _db.hostname,
         "PORT": _db.port or 5432,
         "ATOMIC_REQUESTS": True,
+        # Query parameters such as ?sslmode=require (Supabase) go to libpq.
+        "OPTIONS": dict(parse_qsl(_db.query)),
     }
 }
 

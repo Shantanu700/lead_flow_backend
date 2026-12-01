@@ -1,0 +1,41 @@
+# Render Blueprint: New > Blueprint in the Render dashboard, pick this repo.
+# Postgres is Supabase (not created here); fill in the sync: false values
+# when Render asks for them.
+services:
+  - type: web
+    name: leadflow-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./docker/prod/Dockerfile
+    dockerContext: .
+    dockerCommand: sh docker/prod/render-start.sh
+    healthCheckPath: /api/health/
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # Supabase session pooler, e.g.
+      # postgres://postgres.<ref>:<password>@aws-0-ap-southeast-1.pooler.supabase.com:5432/leadflow?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: leadflow-redis
+          property: connectionString
+      # The frontend Worker's origin, e.g. https://leadflow.<subdomain>.workers.dev
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  # Django cache (and the health check). Internal only.
+  - type: keyvalue
+    name: leadflow-redis
+    plan: free
+    region: singapore
+    ipAllowList: []
