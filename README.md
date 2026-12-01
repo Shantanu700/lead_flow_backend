@@ -68,6 +68,18 @@ python manage.py seed_fixtures --reset     # replace all leads with fresh sample
 python -m pytest                           # tests
 ```
 
+## Hosted: Render + Supabase
+
+`render.yaml` is a Render Blueprint: a free web service built from `docker/prod/Dockerfile`, plus a free Key Value (Redis) instance, both in Singapore. Postgres is the `leadflow` database on Supabase.
+
+1. In Render: **New > Blueprint**, pick this repo. When asked, fill in:
+   - `DATABASE_URL`: the Supabase **session pooler** URI with the database set to `leadflow` and `?sslmode=require`. Render can't reach Supabase's direct (IPv6-only) host.
+   - `CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS`: the frontend Worker's origin, e.g. `https://leadflow.<subdomain>.workers.dev`.
+2. Each start runs `docker/prod/render-start.sh`: `makemigrations`, `migrate`, then uvicorn. Render's own `*.onrender.com` host is added to `ALLOWED_HOSTS` automatically.
+3. The frontend Worker proxies `/api/` and `/core/` to this service, so the browser sees one site and the `SameSite=Lax` session cookie works without a custom domain.
+
+The free instance sleeps after 15 minutes idle; the first request after that takes 30 to 60 seconds. Migrations are generated on each deploy because they're gitignored: commit them once models start changing, or a changed model won't migrate.
+
 ## Production
 
 The prod stack (`docker/prod/`) runs a slim image with no dev dependencies: uvicorn (4 workers) on http://localhost:8020, a Celery `worker` and `beat`, and a one-shot `migrate` service that must succeed before the others start. Static files are collected at build time and served by WhiteNoise.
