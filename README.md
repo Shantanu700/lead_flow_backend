@@ -65,6 +65,7 @@ Run them in the web container (`docker exec -it leadflow_dev_web zsh`):
 ```bash
 python manage.py create_database           # create the role and database if missing
 python manage.py seed_fixtures --reset     # replace all leads with fresh sample data
+python manage.py freshen_dates             # move existing data's dates up to today
 python -m pytest                           # tests
 ```
 
@@ -110,6 +111,18 @@ Unlike dev, it brings **no Postgres of its own**. It joins the external Docker n
    ```bash
    docker exec -it leadflow_prod_web python manage.py createsuperuser
    ```
+
+### Keeping the data current
+
+Sample data is dated relative to the day it was loaded, so after a while today's follow-ups and this month's figures go empty. `freshen_dates` moves every lead and note date forward so the newest note lands today; only dates change. It works out the shift itself (`--days N` overrides it, and a negative number undoes a shift), and `--dry-run` reports without changing anything.
+
+For production, run it from your machine (Render's free plan has no shell):
+
+```bash
+docker/prod/freshen.sh   # asks for the production DATABASE_URL, shows a dry run, then asks before applying
+```
+
+The URL can also come from `PROD_DATABASE_URL`. The script uses the dev image, so build that first.
 
 ### HTTPS
 

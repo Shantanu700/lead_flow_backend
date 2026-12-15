@@ -132,3 +132,8 @@ Options and safeguards:
 - It only runs with `DJANGO_DEBUG=1`, and it refuses if any leads already exist. `--if-empty` turns that refusal into a quiet no-op (used by `start.sh`).
 - `--reset` deletes every lead and discussion first.
 - `--user <email>` records that user as the creator.
+
+`python manage.py freshen_dates` keeps existing data current: it moves every lead and note date forward so the newest note lands today (rounded to whole days, so times of day stay). Empty dates stay empty, and anything that already happened but would land in the future is pulled back to just now.
+- `--days N` sets the shift (negative undoes one) and `--dry-run` only reports it.
+- With `DJANGO_DEBUG=0` it needs `--yes`.
+- For production, `docker/prod/freshen.sh` runs it from this machine against `PROD_DATABASE_URL` (asked for if unset), with a dry run and a confirmation first. It mounts an empty `.env`, because `settings.py` loads `.env` over the environment.
