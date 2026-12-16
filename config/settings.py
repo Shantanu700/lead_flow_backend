@@ -50,6 +50,7 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "modules.core",
     "modules.leads",
+    "modules.notifications",
 ]
 
 # runsslserver (HTTPS dev server) is a dev-only dependency, absent from the prod image.
@@ -185,3 +186,11 @@ SPECTACULAR_SETTINGS = {
         "tagsSorter": "alpha",
     },
 }
+
+# Push notifications (modules/notifications). The Firebase service account's JSON key; empty turns pushes off,
+# and the inbox still works.
+FCM_SERVICE_ACCOUNT = os.environ.get("FCM_SERVICE_ACCOUNT", "")
+# The cron Worker sends it as X-Cron-Secret to POST /api/notifications/run/; empty refuses every run.
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
+# Where a clicked browser notification opens.
+WEB_APP_URL = os.environ.get("WEB_APP_URL", "https://localhost:3000").rstrip("/")
