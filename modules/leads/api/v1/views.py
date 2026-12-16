@@ -20,6 +20,7 @@ from modules.leads.api.v1.serializers import (
     with_last_note,
 )
 from modules.leads.models import Lead, LeadStatus
+from modules.notifications.services import note_added
 
 CLOSED = (LeadStatus.WON, LeadStatus.LOST)
 
@@ -35,10 +36,22 @@ def lead_or_404(pk) -> Lead:
     return lead
 
 
-def today_bounds():
+def today_bounds(now=None):
     "Start and end of today in the app's timezone (settings.TIME_ZONE)."
-    start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     return start, start + timedelta(days=1)
+
+
+def follow_ups_today(now=None):
+    "Leads with a follow-up due today, done or not. The Follow-ups tab and the morning notification share it."
+    start, end = today_bounds(now)
+    return leads().filter(next_follow_up_at__gte=start, next_follow_up_at__lt=end)
+
+
+def follow_ups_overdue(now=None):
+    "Open leads whose follow-up was due before today and isn't done."
+    start, _ = today_bounds(now)
+    return leads().filter(next_follow_up_at__lt=start, follow_up_done_at=None).exclude(lead_status__in=CLOSED)
 
 
 # ?ordering= for the list. "recent" puts the lead touched last first: its
@@ -135,6 +148,7 @@ class DiscussionAV(BaseAV):
                 lead.next_follow_up_at = discussion.follow_up_at
                 lead.follow_up_done_at = None
                 lead.save(update_fields=["next_follow_up_at", "follow_up_done_at", "updated_at"])
+        note_added(discussion)
         return {
             "discussion": DiscussionSerializer(discussion).data,
             "lead": LeadSerializer(lead_or_404(pk)).data,
@@ -146,9 +160,7 @@ class FollowUpsTodayAV(BaseAV):
 
     @extend_response(LeadSerializer(many=True))
     def get(self, request):
-        start, end = today_bounds()
-        qs = leads().filter(next_follow_up_at__gte=start, next_follow_up_at__lt=end)
-        return LeadSerializer(qs.order_by("next_follow_up_at"), many=True).data
+        return LeadSerializer(follow_ups_today().order_by("next_follow_up_at"), many=True).data
 
 
 class FollowUpsOverdueAV(BaseAV):
@@ -156,10 +168,7 @@ class FollowUpsOverdueAV(BaseAV):
 
     @extend_response(LeadSerializer(many=True))
     def get(self, request):
-        start, _ = today_bounds()
-        qs = leads().filter(next_follow_up_at__lt=start, follow_up_done_at=None)
-        qs = qs.exclude(lead_status__in=CLOSED)
-        return LeadSerializer(qs.order_by("next_follow_up_at"), many=True).data
+        return LeadSerializer(follow_ups_overdue().order_by("next_follow_up_at"), many=True).data
 
 
 class FollowUpsUpcomingAV(BaseAV):
