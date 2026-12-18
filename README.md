@@ -69,9 +69,9 @@ python manage.py freshen_dates             # move existing data's dates up to to
 python -m pytest                           # tests
 ```
 
-## Hosted: Render + Supabase (previous)
+## Hosted: Render + Supabase (standby)
 
-The API ran here until 17 December 2026, when Render suspended the free workspace. The Blueprint still works if it's needed again.
+Render suspended the free workspace on 17 December 2026, so the live API moved to our server (below). The Render service is kept as it is: it shares the database and secret key, and comes back when the free hours reset. If it resumes on an older commit, deploy the latest once: `render deploys create srv-dc7iqe97lnhs73abh6tg`. Repointing the clients back to it is all a switch takes.
 
 `render.yaml` is a Render Blueprint: a free web service in Singapore, built from `docker/prod/Dockerfile`. Postgres is the `leadflow` database on Supabase.
 
@@ -87,7 +87,7 @@ The free instance sleeps after 15 minutes idle; the first request after that tak
 
 The live API runs on our own server at https://leadflow-api.playernotk.me, next to munim and KhataFlow. The stack in `docker/prod/` is one slim container (`leadflow_prod_web`, no dev dependencies) on the external Docker network `db_network`. The server's Cloudflare tunnel (the `cloudflared` container in munim's stack) reaches it there and provides HTTPS, so no port is opened to the internet. The database stays on Supabase.
 
-Each start runs `docker/prod/render-start.sh`: `makemigrations`, `migrate`, then uvicorn (`WEB_CONCURRENCY` workers, 2 by default). Static files are collected at build time and served by WhiteNoise.
+Each start runs `docker/prod/render-start.sh`: `makemigrations`, `migrate`, then uvicorn with 2 workers, the same script Render runs. Static files are collected at build time and served by WhiteNoise.
 
 ### First deploy
 

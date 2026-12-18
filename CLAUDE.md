@@ -20,7 +20,7 @@ Python 3.14 with uv. Everything runs in Docker.
   - `django-sslserver-v2` is a dev dependency. `sslserver` is added to `INSTALLED_APPS` only when `DJANGO_DEBUG=1`, so the prod image doesn't include it.
   - `certs/` holds an mkcert certificate for `localhost`, `127.0.0.1` and `::1`. It's gitignored and dockerignored; regenerate it with `mkcert -cert-file certs/localhost.pem -key-file certs/localhost-key.pem localhost 127.0.0.1 ::1`. Browsers trust it once `mkcert -install` has been run on the machine.
 - Prod up: `docker compose -f docker/prod/docker-compose.yml up -d --build`
-  - `docker/prod/render-start.sh` runs `makemigrations` and `migrate`, then uvicorn. It serves on `127.0.0.1:8020` on the server.
+  - `docker/prod/render-start.sh` (also Render's start command) runs `makemigrations` and `migrate`, then uvicorn. It serves on `127.0.0.1:8020` on the server.
   - `leadflow-web` has a healthcheck on `/api/health/`. It isn't called `web`, because munim's `web` is on the same network.
 - Tests: `python -m pytest`, run inside the dev container. A single test: `python -m pytest tests/test_health.py::test_health_reports_ok`.
 - API docs: `/api/schema/swagger-ui/` and `/api/schema/redoc/`.
