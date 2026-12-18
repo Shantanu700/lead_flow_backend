@@ -10,7 +10,7 @@ Django + DRF API for **LeadFlow**, a single-screen CRM. The frontend (Next.js) l
 
 Python 3.14 with uv. Everything runs in Docker.
 - **Dev** brings its own services in `docker/dev/docker-compose.yml`: Postgres 17 (`postgres:5432`, host port 5433, `pgdata` volume). The app's role and database are `leadflow` / `leadflow_dev`. There is no Redis or Celery; Django uses its default in-memory cache.
-- **Prod** still uses the shared Postgres on `dev_db_network` (`postgres_db`, database `leadflow_prod`), from `~/3.0/dev/postgres.yml`.
+- **Prod** runs on our server behind the shared Cloudflare tunnel, at `https://leadflow-api.playernotk.me`. The database is Supabase. The container joins the external `db_network`, where the tunnel's `cloudflared` reaches it as `leadflow_prod_web:8000`.
 
 - Dev up: `docker compose -f docker/dev/docker-compose.yml up -d --build`
   - Only `DJANGO_SECRET_KEY` must be filled in after `cp .env.example .env`.
@@ -20,8 +20,8 @@ Python 3.14 with uv. Everything runs in Docker.
   - `django-sslserver-v2` is a dev dependency. `sslserver` is added to `INSTALLED_APPS` only when `DJANGO_DEBUG=1`, so the prod image doesn't include it.
   - `certs/` holds an mkcert certificate for `localhost`, `127.0.0.1` and `::1`. It's gitignored and dockerignored; regenerate it with `mkcert -cert-file certs/localhost.pem -key-file certs/localhost-key.pem localhost 127.0.0.1 ::1`. Browsers trust it once `mkcert -install` has been run on the machine.
 - Prod up: `docker compose -f docker/prod/docker-compose.yml up -d --build`
-  - A one-shot `migrate` service runs first, then uvicorn serves on `localhost:8020`.
-  - `web` has a healthcheck on `/api/health/`.
+  - `docker/prod/render-start.sh` (also Render's start command) runs `makemigrations` and `migrate`, then uvicorn. It serves on `127.0.0.1:8020` on the server.
+  - `leadflow-web` has a healthcheck on `/api/health/`. It isn't called `web`, because munim's `web` is on the same network.
 - Tests: `python -m pytest`, run inside the dev container. A single test: `python -m pytest tests/test_health.py::test_health_reports_ok`.
 - API docs: `/api/schema/swagger-ui/` and `/api/schema/redoc/`.
 
@@ -30,7 +30,7 @@ Python 3.14 with uv. Everything runs in Docker.
 - **Dev:** settings come from `backend/.env`, which `config/settings.py` reads itself with `load_dotenv(override=True)`. Compose does not inject them.
   - Saving `.env` makes runserver reload (`modules/core/apps.py` watches it).
   - You never need to restart the container for an env change.
-- **Prod:** settings come from `docker/prod/.env` through compose `env_file`. After editing it, run the prod `up -d` again.
+- **Prod:** settings come from `docker/prod/.env` on the server, through compose `env_file`. After editing it, run the prod `up -d` again.
 - Both real `.env` files are gitignored, and `**/.env` is dockerignored. Only the `.env.example` templates are committed.
 - `create_database` (`modules/core/management/commands/`, dev only) logs in with `DATABASE_ADMIN_URL` (the compose Postgres superuser) and creates the `DATABASE_URL` role, with CREATEDB so pytest can make its test database, and the database, when missing.
 - `DJANGO_SECRET_KEY` and `DATABASE_URL` are required, so settings fail at import without them.
